@@ -56,9 +56,20 @@ int main(){
     for(int speaker=1;speaker<=3;speaker++){
         assert(!ch8_voice_select(speaker));
         auto line=verify("海风，停了。");
-        assert((line.ends==std::vector<size_t>{3,6,12,15,18}));
+        assert((line.ends==std::vector<size_t>{3,6,9,12,15,18}));
         assert(line.samples.back()==line.pcm.size());
-        if(speaker==2)assert((line.samples==std::vector<uint64_t>{4400,9600,15800,18600,21000}));
+        if(speaker==2){
+            assert((line.samples==std::vector<uint64_t>{4400,9600,12800,15800,18600,21000}));
+            auto preview=verify("一道闪电照亮了海面，远处的灯塔又亮了。");
+            assert(preview.ends.size()==19 && preview.ends[9]==30);
+            assert(preview.samples[8]==26800 && preview.samples[9]==30200 && preview.samples[10]==32800);
+            auto dots=verify("花儿……  开了。");
+            assert((dots.ends==std::vector<size_t>{6,12,17,20,23}));
+            auto space=verify("海 风");
+            assert((space.ends==std::vector<size_t>{3,7}));
+            auto list=verify("海风、星光，浪花。");
+            assert((list.ends==std::vector<size_t>{3,6,9,12,15,18,21,24,27}));
+        }
         auto bare=verify("听海");
         assert((bare.ends==std::vector<size_t>{3,6}));
         assert(bare.samples.back()<bare.pcm.size());

@@ -430,22 +430,27 @@ int ch8_stream(const void* acoustic,size_t a_bytes,const void* vocoder,size_t v_
 // StormCoast addition. Only the portable single-span Mandarin plan keeps
 // its entire untrimmed phone timeline alive until the arena is reused.
 #ifndef CH8_C3_STAGED
-bool ch8_han_frames(void* arena,int samples,uint16_t* han,int count){
+bool ch8_han_frames(void* arena,int samples,uint16_t* marks,int count){
     const auto& ctx=*reinterpret_cast<Stream*>(static_cast<uint8_t*>(arena)+PREFIX);
     const auto& aw=ctx.aw;
     if(aw.en || aw.total*200!=samples || ctx.directory[0].left>=0)return false;
     int j=0;
     for(int i=0;i<aw.count;i++){
         const auto& phone=aw.seq[i];
+        // Pause phones may also come from whitespace with no punctuation.
+        if(phone.id==3 && j<count && !marks[j]){
+            marks[j++]=uint16_t(phone.time.start+phone.time.d);
+            continue;
+        }
         // han.inc emits at most one initial, then one final per syllable.
         if(phone.id<25)continue;
-        if(j>=count)return false;
+        if(j>=count || !marks[j])return false;
         if(phone[84]){
             // The suffix 儿 belongs to the preceding syllable.
-            if(j+1>=count || han[j+1]!=u'儿')return false;
-            han[j++]=0;
+            if(j+1>=count || marks[j+1]!=u'儿')return false;
+            marks[j++]=0;
         }
-        han[j++]=uint16_t(phone.time.start+phone.time.d);
+        marks[j++]=uint16_t(phone.time.start+phone.time.d);
     }
     return j==count;
 }

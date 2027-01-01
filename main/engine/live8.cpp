@@ -6,10 +6,10 @@
 #include "c3_arena.h"
 #endif
 // StormCoast addition. Internal bridge to the completed portable decoder.
-// Replace Han code points with their exclusive frame ends, zero for a
+// Replace Han and pause markers with their exclusive frame ends, zero for a
 // character joined to the next one. Never publish a partial alignment.
 #ifndef CH8_C3_STAGED
-bool ch8_han_frames(void* arena,int samples,uint16_t* han,int count);
+bool ch8_han_frames(void* arena,int samples,uint16_t* marks,int count);
 #endif
 namespace {
 using Byte=unsigned char;
@@ -74,21 +74,30 @@ struct Chunk {
     void report(int n,void* arena,int samples,int parts,const Ch8Utterance& base,
                 Ch8ProgressSink progress,void* user){
         size_t length=end[n-1];
-        int han=0;
+        int marks=0;
         for(int i=0;i<n;i++){
             unsigned c=cp[i];
             // Number and unit expansion or language mixing can change the
             // correspondence between source characters and model tokens.
             if(letter(c)||(c>='0'&&c<='9')||c==0xb0||c==0x2103||c==0x2109){
-                han=0;
+                marks=0;
                 break;
             }
-            if(c>=0x4e00&&c<=0x9fff){cp[han]=cp[i];end[han++]=end[i];}
+            if(c>=0x4e00&&c<=0x9fff){
+                cp[marks]=cp[i];end[marks++]=end[i];
+            }else if(marks && !space(c) && c!=0xfeff){
+                // han.inc emits a single break between runs. Remember the
+                // last punctuation byte even for a sequence like "……".
+                if(cp[marks-1])cp[marks++]=0;
+                end[marks-1]=end[i];
+            }
         }
-        if(han && parts==1 && ch8_han_frames(arena,samples,cp,han)){
-            for(int i=0;i<han;i++)if(cp[i])
+        // Trailing punctuation is covered by the final audio endpoint.
+        if(marks && !cp[marks-1])--marks;
+        if(marks && parts==1 && ch8_han_frames(arena,samples,cp,marks)){
+            for(int i=0;i<marks;i++)if(cp[i])
                 progress(user,base.consumed+end[i],base.samples+uint64_t(cp[i])*200);
-            if(end[han-1]==length)return;
+            if(end[marks-1]==length)return;
         }
         progress(user,base.consumed+length,base.samples+samples);
     }
