@@ -5,6 +5,12 @@
 #ifdef CH8_C3_STAGED
 #include "c3_arena.h"
 #endif
+// StormCoast addition. Internal bridge to the completed portable decoder.
+// Replace Han code points with their exclusive frame ends, zero for a
+// character joined to the next one. Never publish a partial alignment.
+#ifndef CH8_C3_STAGED
+bool ch8_han_frames(void* arena,int samples,uint16_t* han,int count);
+#endif
 namespace {
 using Byte=unsigned char;
 static bool token(unsigned c){
@@ -62,6 +68,31 @@ struct Chunk {
         }
         return n;
     }
+#ifndef CH8_C3_STAGED
+    // StormCoast addition. The scanner already knows the exact UTF-8 ends.
+    // Reuse its storage only after this chunk has been rendered successfully.
+    void report(int n,void* arena,int samples,int parts,const Ch8Utterance& base,
+                Ch8ProgressSink progress,void* user){
+        size_t length=end[n-1];
+        int han=0;
+        for(int i=0;i<n;i++){
+            unsigned c=cp[i];
+            // Number and unit expansion or language mixing can change the
+            // correspondence between source characters and model tokens.
+            if(letter(c)||(c>='0'&&c<='9')||c==0xb0||c==0x2103||c==0x2109){
+                han=0;
+                break;
+            }
+            if(c>=0x4e00&&c<=0x9fff){cp[han]=cp[i];end[han++]=end[i];}
+        }
+        if(han && parts==1 && ch8_han_frames(arena,samples,cp,han)){
+            for(int i=0;i<han;i++)if(cp[i])
+                progress(user,base.consumed+end[i],base.samples+uint64_t(cp[i])*200);
+            if(end[han-1]==length)return;
+        }
+        progress(user,base.consumed+length,base.samples+samples);
+    }
+#endif
     bool quiet(int n)const{
         for(int i=0;i<n;i++){
             unsigned c=cp[i];
@@ -88,8 +119,12 @@ size_t ch8_voice_bytes(void){
 // Both memory and UART input must see exactly the same tags and word expansion.
 #include "flow_text.inc"
 #else
-int ch8_say_utf8(const Ch8Voice* v,const char* text,size_t size,int style,
-                 void* scratch,size_t bytes,Ch8PcmSink output,void* user,Ch8Utterance* stat){
+static int say_utf8(const Ch8Voice* v,const char* text,size_t size,int style,
+                    void* scratch,size_t bytes,Ch8PcmSink output,void* user,Ch8Utterance* stat,
+                    Ch8ProgressSink progress){
+#ifdef CH8_C3_STAGED
+    (void)progress;
+#endif
     Ch8Utterance local={};
     Ch8Utterance& run=stat?*stat:local;run={};
     if(!text||!v||!v->acoustic||!v->vocoder||!v->lexicon||!scratch||!output||
@@ -121,6 +156,9 @@ int ch8_say_utf8(const Ch8Voice* v,const char* text,size_t size,int style,
             int result=synth(v->acoustic,v->acoustic_size,v->vocoder,v->vocoder_size,
                                   scratch,size_t(num),scratch,bytes,output,user);
             if(result<0)return result-10;
+#ifndef CH8_C3_STAGED
+            if(progress)c.report(points,scratch,result,meta.parts,run,progress,user);
+#endif
             run.samples+=result;run.chunks++;run.phones+=meta.phones;
             run.parts+=meta.parts;run.spelled+=meta.spelled;run.consumed+=length;
             break;
@@ -132,4 +170,15 @@ int ch8_say_utf8(const Ch8Voice* v,const char* text,size_t size,int style,
     return run.chunks?0:-5;
 }
 
+int ch8_say_utf8(const Ch8Voice* v,const char* text,size_t size,int style,
+                 void* scratch,size_t bytes,Ch8PcmSink output,void* user,Ch8Utterance* stat){
+    return say_utf8(v,text,size,style,scratch,bytes,output,user,stat,nullptr);
+}
+#ifndef CH8_C3_STAGED
+int ch8_say_utf8_progress(const Ch8Voice* v,const char* text,size_t size,int style,
+                          void* scratch,size_t bytes,Ch8PcmSink output,void* user,
+                          Ch8Utterance* stat,Ch8ProgressSink progress){
+    return say_utf8(v,text,size,style,scratch,bytes,output,user,stat,progress);
+}
+#endif
 #endif

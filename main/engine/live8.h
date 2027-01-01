@@ -28,6 +28,18 @@ size_t ch8_voice_bytes(void);
  * Send additional complete phrases through the same persistent queue before draining. */
 int ch8_say_utf8(const Ch8Voice* voice,const char* text,size_t size,int style,
                  void* scratch,size_t bytes,Ch8PcmSink output,void* user,Ch8Utterance* stat);
+/* StormCoast addition for portable, synchronous rendering. Each marker is
+ * (exclusive UTF-8 byte end, exclusive mono PCM sample end) relative to this
+ * call. These are synthesis timestamps. Compare with your playback cursor.
+ * Discard all markers on failure. The callback shares the PCM sink's user.
+ * Mandarin syllables may cover multiple characters. Unaligned chunks report
+ * only their end. Silent chunks produce no markers. */
+typedef void (*Ch8ProgressSink)(void* user,size_t utf8_end,uint64_t sample_end);
+#ifndef CH8_C3_STAGED
+int ch8_say_utf8_progress(const Ch8Voice* voice,const char* text,size_t size,int style,
+                          void* scratch,size_t bytes,Ch8PcmSink output,void* user,
+                          Ch8Utterance* stat,Ch8ProgressSink progress);
+#endif
 #ifdef __cplusplus
 }
 #endif

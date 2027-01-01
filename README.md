@@ -6,6 +6,10 @@
 
 [**在线试音 · 三声线六语气**](https://lotsbiss.github.io/ltvox-esp32c3/) · [作者 lotsbiss · B站](https://space.bilibili.com/1343697) · [发行包](https://github.com/lotsbiss/ltvox-esp32c3/releases/latest) · [接线](#接线) · [串口协议](docs/protocol.md) · [模型与资源](docs/model.md) · [English](docs/quickstart-en.md)
 
+## 阅读进度回调
+
+本分支为《风暴海崖》的便携式同步合成加入了 [ch8_say_utf8_progress](main/engine/live8.h)。应用可以根据汉字对应的采样位置，在音频实际播到页末时翻页。原接口和 ESP32-C3 串口协议保持不变。详见[时间戳用法与测试](docs/reading-progress.md)。
+
 ## 三声线对话
 
 收到 `READY` 后，发送下面这一行。
